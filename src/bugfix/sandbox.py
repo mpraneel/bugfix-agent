@@ -46,7 +46,7 @@ class TestResult:
 
 def run_pytest(project: Path, target: str | None = None, timeout: float = 60) -> TestResult:
     """Run pytest on a project folder, which is mounted read-only."""
-    image = _build_image()
+    image = prepare_sandbox()
     project = project.resolve()
     name = f"bugfix-{uuid.uuid4().hex}"
     marker = f"\n--- {uuid.uuid4().hex} ---\n"
@@ -89,7 +89,7 @@ def _read_result(exit_code: int, output: str, report: str) -> TestResult:
 
 
 @cache
-def _build_image() -> str:
+def prepare_sandbox() -> str:
     """Build the image once. Its tag changes whenever the Dockerfile does."""
     dockerfile = DOCKERFILE.read_text()
     tag = f"bugfix-sandbox:{hashlib.sha256(dockerfile.encode()).hexdigest()[:12]}"
