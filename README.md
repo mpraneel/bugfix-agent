@@ -31,7 +31,8 @@ All three failures passed the tests the agent could see, and would have counted 
 without the held-out tests:
 
 - **04:** reading an entry now keeps it in the cache, but overwriting one still doesn't.
-- **07:** settings no longer leak through nested dicts, but lists are still shared.
+- **07:** the default settings are no longer changed, but lists and dicts passed in by the
+  caller are still shared, and replacing a dict with a plain value now crashes.
 - **09:** each order line is checked on its own, so two lines for the same product can still
   use up stock before the order is rejected.
 
@@ -72,10 +73,10 @@ To use a real model, get a free key from [Google AI Studio](https://aistudio.goo
 
     cp .env.example .env                           # then add your key to .env
     uv run bugfix fix bugs/07/project              # fix one bug
-    uv run bugfix eval                             # run all 10 and write a report
+    uv run bugfix eval --out my-results            # run all 10 and write a report
 
-If the daily quota runs out, run `eval` again later and it continues where it stopped.
-Results already in `results/` count as finished, so use `--out my-results` for a fresh run.
+If the daily quota runs out, run the same command later and it continues where it stopped.
+Without `--out`, it adds to the published runs in `results/`, which already count as finished.
 
 Google may use free-tier prompts to improve its products, so don't use it on private code.
 

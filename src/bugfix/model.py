@@ -91,7 +91,7 @@ class ApiModel:
             if out_of_quota or (wait or 0) > LONGEST_WAIT:
                 raise QuotaExhausted("the daily quota is used up") from error
             return wait or backoff
-        if error.status_code >= 500:
+        if error.status_code >= 500 or error.status_code in (408, 409):
             return backoff
         if error.status_code == 402:
             raise QuotaExhausted("the account has no credit left") from error

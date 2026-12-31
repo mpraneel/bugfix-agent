@@ -20,3 +20,9 @@ The other 16 findings were valid and are fixed.
   Scoring does not, because the agent's code could cause a skip.
 - **Rejected conversations.** If the API refuses a conversation after the first step, the run
   counts as unsolved and the report says so. Retrying it would favour the agent.
+
+## Review of the fixes and final results
+
+All four findings were valid and are fixed. The reviewer re-scored every saved diff in Docker
+and got the same 7 of 10. The one code change to `src/` made after the eval (retrying HTTP 408
+and 409) doesn't affect the results: no run had such an error.

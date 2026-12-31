@@ -156,6 +156,13 @@ def test_server_errors_are_retried_then_reported(server, model):
         ask(model)
 
 
+@pytest.mark.parametrize("status", [408, 409])
+def test_timeouts_and_conflicts_are_retried(server, model, status):
+    server.answers = [(status, {"error": {}}), (200, OK)]
+    assert ask(model).message["content"] == "hi"
+    assert model.requests == 2
+
+
 def test_lost_connection_is_reported(model, server):
     server.shutdown()
     server.server_close()

@@ -18,6 +18,26 @@ def test_missing_docker_is_a_sandbox_error(make_project, monkeypatch):
         run_pytest(make_project({"test_a.py": PASSING}))
 
 
+@pytest.mark.parametrize("out_of_memory", [True, False])
+def test_a_container_that_dies_is_only_the_projects_fault_if_memory_ran_out(
+    make_project, monkeypatch, out_of_memory
+):
+    """Stands in for Docker, because a real container's shell can't be made to die this way."""
+
+    def fake_docker(command, **options):
+        output = str(out_of_memory).lower() if command[1] == "inspect" else ""
+        return subprocess.CompletedProcess(command, 137, stdout=output, stderr="")
+
+    monkeypatch.setattr(sandbox, "prepare_sandbox", lambda: "image")
+    monkeypatch.setattr(sandbox, "_docker", fake_docker)
+    project = make_project({"test_a.py": PASSING})
+    if out_of_memory:
+        assert not run_pytest(project).passed
+    else:
+        with pytest.raises(SandboxError, match="stopped unexpectedly"):
+            run_pytest(project)
+
+
 @docker
 def test_passing_project_passes(make_project):
     result = run_pytest(make_project({"test_a.py": PASSING}))
