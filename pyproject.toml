@@ -18,6 +18,8 @@ packages = ["src/bugfix"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["docker: needs a running Docker daemon"]
+addopts = "--strict-markers -ra"
 
 [dependency-groups]
 dev = [
