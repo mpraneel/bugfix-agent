@@ -1,0 +1,25 @@
+[project]
+name = "bugfix-agent"
+version = "0.1.0"
+description = "A from-scratch coding agent that fixes failing tests in a sandbox, with an eval harness"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = []
+
+[project.scripts]
+bugfix = "bugfix.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bugfix"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
