@@ -133,8 +133,8 @@ v1 is done when all of these are true:
       the quota resumes without repeating finished runs.
 - [x] A test proves that base URL, model and key can all be changed by settings alone.
 - [x] `uv run bugfix eval --fake` completes all 10 bugs.
-- [ ] `uv run bugfix eval` completes all 10 bugs with the real model and writes the report.
-- [ ] The README shows that report, and explains how to reproduce it from a fresh clone.
+- [x] `uv run bugfix eval` completes all 10 bugs with the real model and writes the report.
+- [x] The README shows that report, and explains how to reproduce it from a fresh clone.
 
 There is deliberately no target solve rate. The result is reported whatever it is.
 
