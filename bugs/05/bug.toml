@@ -1,0 +1,2 @@
+title = "Merging ranges loses part of a long range"
+hard = false
