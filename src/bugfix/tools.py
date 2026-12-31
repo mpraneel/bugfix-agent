@@ -39,7 +39,7 @@ SCHEMAS = [
         "Replace one exact piece of text in a file, or create a new file. "
         "Tests and pytest configuration can't be changed.",
         path="Path relative to the project root.",
-        old_text="Text to replace. Must appear exactly once. Leave empty to create a new file.",
+        old_text="Text to replace. Must appear exactly once. Leave empty to create a new file or fill an empty one.",
         new_text="Text to put in its place.",
     ),
     _schema("run_tests", "Run the project's tests and return the output."),
@@ -67,7 +67,7 @@ class Tools:
             if not isinstance(values, dict) or any(type(v) is not str for v in values.values()):
                 return "Error: arguments must be a JSON object with text values"
             return self._tools[name](**values)
-        except (ValueError, TypeError, OSError) as error:
+        except (ValueError, TypeError, OSError, RecursionError) as error:
             return f"Error: {error}".replace(f"{self.workspace.root}/", "")
 
     def _list_files(self) -> str:
@@ -83,18 +83,21 @@ class Tools:
         file = self.workspace.resolve(path)
         if is_protected(file.relative_to(self.workspace.root).as_posix()):
             return f"Error: {path} is a test or pytest config file and can't be changed"
+        text = file.read_bytes().decode() if file.exists() else ""
+        windows = "\r\n" in text
+        text = text.replace("\r\n", "\n")
         if old_text:
-            text = file.read_text(newline="")
             count = text.count(old_text)
             if count == 0:
                 return f"Error: old_text was not found in {path}"
             if count > 1:
                 return f"Error: old_text appears {count} times in {path}; include more context"
             new_text = text.replace(old_text, new_text)
-        elif file.exists():
+        elif text:
             return f"Error: {path} already exists; give the text to replace in old_text"
+        data = (new_text.replace("\n", "\r\n") if windows else new_text).encode()
         file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(new_text, newline="")
+        file.write_bytes(data)
         self.tests_passed = False
         return f"Saved {path}"
 

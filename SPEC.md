@@ -155,3 +155,5 @@ There is deliberately no target solve rate. The result is reported whatever it i
 - 10 handwritten bugs is a small set. The solve rate shows that this agent works on
   these bugs, not how it compares with other agents.
 - One run per bug can't separate skill from luck. Use `--runs` for a steadier number.
+- Agent-written code runs in the same process as pytest, so code that deliberately forges
+  test results can't be fully ruled out. Every diff is saved, so results can be audited.

@@ -60,7 +60,7 @@ class Models:
 
 def start(root, tmp_path, bugs, models, runs=1, run=run, **changes):
     settings = {"model": "m", "base_url": "u", "max_steps": 20} | changes
-    evaluate(bugs, runs, models, tmp_path / "out", make_manifest(root, **settings), run)
+    return evaluate(bugs, runs, models, tmp_path / "out", make_manifest(root, **settings), run)
 
 
 def records(tmp_path):
@@ -154,3 +154,52 @@ def test_a_smaller_rerun_does_not_hide_results(root, tmp_path, bugs):
     before = report(tmp_path)
     start(root, tmp_path, bugs[:1], Models())
     assert report(tmp_path) == before
+
+
+def test_a_narrower_rerun_still_shows_what_is_missing(root, tmp_path, bugs):
+    with pytest.raises(QuotaExhausted):
+        start(root, tmp_path, bugs, Models(bug02=QuotaExhausted("daily")))
+    start(root, tmp_path, bugs[:1], Models())
+    assert "Incomplete: 2 of 3 runs are missing" in report(tmp_path)
+    assert "| 03 | Bug 03 | normal | not run |" in report(tmp_path)
+
+
+def test_fewer_runs_later_still_show_what_is_missing(root, tmp_path, bugs):
+    with pytest.raises(QuotaExhausted):
+        start(root, tmp_path, bugs[:2], Models(bug02=QuotaExhausted("daily")), runs=3)
+    start(root, tmp_path, bugs[:2], Models())
+    assert "Incomplete: 4 of 6 runs are missing" in report(tmp_path)
+
+
+def test_evaluate_returns_how_many_runs_are_missing(root, tmp_path, bugs):
+    assert start(root, tmp_path, bugs, Models(bug02=ModelError("API down"))) == 1
+    assert start(root, tmp_path, bugs, Models()) == 0
+
+
+def test_nothing_the_agent_gets_comes_from_the_held_out_tests(root, tmp_path, bugs):
+    """Goes through the real eval, with a sandbox that prints every file it is given."""
+    (root / "01/held_out/test_more.py").write_text("HELD-OUT-CONTENT")
+    seen, workspaces = [], []
+
+    def noisy_run(project, target=None):
+        workspaces.append((target, project))
+        files = {str(p.relative_to(project)): p.read_text() for p in project.rglob("*") if p.is_file()}
+        return TestResult(files["app.py"] == "fixed\n", str(files))
+
+    def spy(bug):
+        model = replay_fix(bug.project, bug.fix)
+        answer = model.complete
+
+        def complete(messages, tools):
+            seen.append(json.dumps([messages, tools]))
+            return answer(messages, tools)
+
+        model.complete = complete
+        return model
+
+    start(root, tmp_path, bugs[:1], spy, run=noisy_run)
+    raw = (tmp_path / "out/runs/01-1.json").read_text()
+    assert len(seen) == 4 and any(target for target, _ in workspaces)
+    for text in [*seen, raw]:
+        for secret in ["HELD-OUT-CONTENT", "test_more", "held_out_tests", "Bug 01"]:
+            assert secret not in text

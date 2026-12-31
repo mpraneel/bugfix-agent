@@ -8,7 +8,7 @@ from typing import Any
 import openai
 from openai.types.chat import ChatCompletion
 
-from bugfix.agent import Reply, ToolCall
+from bugfix.agent import Reply, RequestRejected, ToolCall
 from bugfix.settings import ConfigError, Settings
 
 MAX_ATTEMPTS = 6
@@ -97,7 +97,7 @@ class ApiModel:
             raise QuotaExhausted("the account has no credit left") from error
         if error.status_code in (401, 403, 404) or "api key" in body.lower():
             raise ConfigError(f"The API refused the settings: {self._describe(error)}") from error
-        raise ModelError(self._describe(error)) from error
+        raise RequestRejected(self._describe(error)) from error
 
     def _describe(self, error: openai.APIError) -> str:
         return str(error).replace(self._settings.api_key, "[key]")
@@ -105,10 +105,15 @@ class ApiModel:
 
 def _requested_wait(header: str, body: str) -> float | None:
     """Seconds the server asked for, in a header or in one of Google's two body formats."""
-    found = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*", header) or re.search(
-        r'(?:"retryDelay":\s*"|retry in )(\d+(?:\.\d+)?)s', body
+    if re.fullmatch(r"\d+(\.\d+)?", header.strip()):
+        return float(header)
+    found = re.search(
+        r'(?:"retryDelay":\s*"|retry in )(?:(\d+)h)?(?:(\d+)m)?(\d+(?:\.\d+)?)s', body
     )
-    return float(found[1]) if found else None
+    if not found:
+        return None
+    hours, minutes, seconds = (float(part or 0) for part in found.groups())
+    return hours * 3600 + minutes * 60 + seconds
 
 
 def _read_reply(response: ChatCompletion) -> Reply:

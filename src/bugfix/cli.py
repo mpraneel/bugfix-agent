@@ -8,7 +8,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from bugfix.agent import MAX_STEPS, Reply
+from bugfix.agent import MAX_STEPS, Reply, RequestRejected
 from bugfix.bugs import load_bug, load_bugs
 from bugfix.check import check_bug
 from bugfix.evaluate import ResultsMismatch, evaluate, make_manifest
@@ -30,7 +30,7 @@ def main(argv: list[str] | None = None) -> int:
     arguments = _parser().parse_args(argv)
     try:
         return arguments.command(arguments)
-    except (ConfigError, ModelError, ResultsMismatch, SandboxError, ValueError) as error:
+    except (ConfigError, ModelError, RequestRejected, ResultsMismatch, SandboxError, ValueError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 2
     except QuotaExhausted as error:
@@ -111,9 +111,12 @@ def run_eval(arguments: argparse.Namespace) -> int:
     if arguments.fake:
         shutil.rmtree(out, ignore_errors=True)  # free to repeat, so never resumed
     manifest = make_manifest(BUGS, name, base_url, arguments.steps, arguments.fake)
-    print(evaluate(bugs, arguments.runs, make_model, out, manifest, run_pytest, _log))
+    missing = evaluate(bugs, arguments.runs, make_model, out, manifest, run_pytest, _log)
+    print("\n" + (out / "report.md").read_text())
     print(f"Saved in {out}/")
-    return 0
+    if missing:
+        print("Some runs are missing. Run the same command again to retry.", file=sys.stderr)
+    return 1 if missing else 0
 
 
 def _log(line: str) -> None:

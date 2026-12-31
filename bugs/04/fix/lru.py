@@ -15,6 +15,7 @@ class LRUCache:
         self._entries = OrderedDict()
 
     def get(self, key, default=None):
+        """Return the stored value, even if it is None, or `default` for unknown keys."""
         if key not in self._entries:
             return default
         self._entries.move_to_end(key)

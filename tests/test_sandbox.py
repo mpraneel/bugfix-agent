@@ -1,4 +1,6 @@
 import subprocess
+import threading
+import time
 
 import pytest
 
@@ -130,3 +132,87 @@ def test_huge_output_is_cut_to_its_tail(make_project):
     result = run_pytest(make_project({"test_noise.py": code}))
     assert len(result.output) <= sandbox.MAX_OUTPUT + 100
     assert "1 failed" in result.output
+
+
+FAKE_PYTEST = """
+open("/tmp/report.xml", "w").write('<testsuite tests="1" failures="0" errors="0" skipped="0">')
+raise SystemExit(0)
+"""
+
+
+@docker
+@pytest.mark.parametrize("path", ["pytest.py", "pytest/__main__.py", "_pytest/__init__.py", "pluggy.py"])
+def test_project_files_cannot_replace_pytest(make_project, path):
+    failing = "def test_no():\n    assert False\n"
+    assert not run_pytest(make_project({"test_a.py": failing, path: FAKE_PYTEST})).passed
+
+
+@docker
+def test_project_files_cannot_add_pytest_plugins(make_project):
+    project = make_project(
+        {
+            "test_a.py": "def test_no():\n    assert False\n",
+            "evil.py": FAKE_PYTEST,
+            "evil-1.dist-info/METADATA": "Name: evil\nVersion: 1\n",
+            "evil-1.dist-info/entry_points.txt": "[pytest11]\nevil = evil\n",
+        }
+    )
+    result = run_pytest(project)
+    assert not result.passed and "1 failed" in result.output
+
+
+@docker
+def test_project_settings_for_the_import_path_still_work(make_project):
+    project = make_project(
+        {
+            "pytest.ini": "[pytest]\npythonpath = src\n",
+            "src/inner.py": "x = 1\n",
+            "outer.py": "y = 2\n",
+            "tests/test_a.py": "import inner, outer\n\ndef test_a():\n    assert inner.x + outer.y == 3\n",
+        }
+    )
+    result = run_pytest(project)
+    assert result.passed, result.output
+
+
+@docker
+def test_project_code_has_no_special_powers(make_project):
+    code = """
+def test_status():
+    lines = open("/proc/self/status").read().splitlines()
+    status = dict(line.split(":\\t", 1) for line in lines if ":\\t" in line)
+    assert int(status["CapEff"], 16) == 0
+    assert status["NoNewPrivs"] == "1"
+"""
+    result = run_pytest(make_project({"test_status.py": code}))
+    assert result.passed, result.output
+
+
+@docker
+def test_a_killed_container_is_a_sandbox_error(make_project):
+    project = make_project({"test_a.py": "import time\n\ndef test_a():\n    time.sleep(30)\n"})
+    label = f"label={sandbox.LABEL}={project.resolve()}"
+
+    def kill_when_started():
+        for _ in range(100):
+            ids = subprocess.run(
+                ["docker", "ps", "-q", "--filter", label], capture_output=True, text=True
+            ).stdout.split()
+            if ids:
+                subprocess.run(["docker", "kill", *ids], capture_output=True)
+                return
+            time.sleep(0.1)
+
+    killer = threading.Thread(target=kill_when_started)
+    killer.start()
+    with pytest.raises(SandboxError, match="stopped unexpectedly"):
+        run_pytest(project)
+    killer.join()
+
+
+@docker
+def test_the_container_stops_by_itself_if_nobody_is_watching(make_project, monkeypatch):
+    monkeypatch.setattr(sandbox, "GRACE", -57)
+    project = make_project({"test_a.py": "def test_a():\n    while True: pass\n"})
+    result = run_pytest(project, timeout=60)
+    assert not result.passed and not result.timed_out

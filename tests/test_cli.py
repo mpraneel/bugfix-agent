@@ -118,3 +118,29 @@ def test_quota_stop_says_how_to_resume(folder, capsys, monkeypatch):
 def test_runs_must_be_positive(folder, value):
     with pytest.raises(SystemExit):
         main(["eval", "--fake", "--runs", value])
+
+
+def test_eval_shares_one_rate_limit_between_bugs_and_reports_errors(folder, capsys, monkeypatch):
+    from bugfix.model import ModelError
+
+    (folder / "bugs/02").mkdir()
+    for path in ["bug.toml", "project/app.py", "held_out/test_more.py", "fix/app.py"]:
+        target = folder / "bugs/02" / path
+        target.parent.mkdir(exist_ok=True)
+        target.write_bytes((folder / "bugs/01" / path).read_bytes())
+    pacers = []
+
+    class Broken:
+        requests = 0
+
+        def __init__(self, settings, pacer):
+            pacers.append(pacer)
+
+        def complete(self, messages, tools):
+            raise ModelError("API down")
+
+    monkeypatch.setenv("LLM_API_KEY", "k")
+    monkeypatch.setattr(cli, "ApiModel", Broken)
+    assert main(["eval"]) == 1
+    assert len(pacers) == 2 and pacers[0] is pacers[1]
+    assert "same command" in capsys.readouterr().err

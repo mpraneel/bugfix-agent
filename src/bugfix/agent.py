@@ -35,6 +35,10 @@ class Reply:
     output_tokens: int = 0
 
 
+class RequestRejected(Exception):
+    """The API refused this conversation, for example because it became too long."""
+
+
 class Model(Protocol):
     requests: int  # includes retries
 
@@ -43,7 +47,7 @@ class Model(Protocol):
 
 @dataclass(frozen=True)
 class AgentResult:
-    stop_reason: str  # "tests_passed", "gave_up" or "step_limit"
+    stop_reason: str  # "tests_passed", "gave_up", "step_limit" or "request_rejected"
     steps: int
     requests: int
     input_tokens: int
@@ -68,8 +72,14 @@ def run_agent(
     step = 0
 
     while step < max_steps:
+        try:
+            reply = model.complete(messages, SCHEMAS)
+        except RequestRejected:
+            if step == 0:
+                raise  # not caused by anything the agent did
+            stop_reason = "request_rejected"
+            break
         step += 1
-        reply = model.complete(messages, SCHEMAS)
         input_tokens += reply.input_tokens
         output_tokens += reply.output_tokens
         on_step(step, reply)

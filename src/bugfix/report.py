@@ -27,13 +27,17 @@ def render_report(
     lines += [_row(_cells(bug, [r for r in finished if r["bug"] == bug.id])) for bug in bugs]
     lines += [
         "",
-        f"Usage: {_total(finished, 'requests')} requests, "
+        f"Usage in finished runs: {_total(finished, 'requests')} requests, "
         f"{_total(finished, 'input_tokens')} input tokens, "
         f"{_total(finished, 'output_tokens')} output tokens.",
         "",
         f"Setup: `{manifest['model']}`, at most {manifest['max_steps']} steps per run, "
         f"run on {_distinct(records, 'date')} at commit {_distinct(records, 'commit')}.",
     ]
+    rejected = sum(record.get("stop_reason") == "request_rejected" for record in finished)
+    if rejected:
+        runs = "1 run" if rejected == 1 else f"{rejected} runs"
+        lines += ["", f"Note: {runs} ended because the API rejected the conversation."]
     errors = [(r["bug"], r["run"], error) for r in records for error in r["errors"]]
     if errors:
         lines += ["", "Infrastructure errors (not counted as runs, retried on resume):", ""]

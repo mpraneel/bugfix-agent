@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
+from bugfix.agent import RequestRejected
 from bugfix.model import ApiModel, ModelError, Pacer, QuotaExhausted
 from bugfix.settings import ConfigError, Settings
 
@@ -180,10 +181,18 @@ def test_wrong_settings_are_a_config_error_without_retries(server, model, answer
     assert model.requests == 1
 
 
-def test_other_bad_requests_are_model_errors(server, model):
+def test_other_bad_requests_are_rejected_without_retries(server, model):
     server.answers = [(400, {"error": {"message": "malformed"}})]
-    with pytest.raises(ModelError, match="malformed"):
+    with pytest.raises(RequestRejected, match="malformed"):
         ask(model)
+    assert model.requests == 1
+
+
+def test_a_long_wait_counts_as_quota_exhausted(server, model):
+    server.answers = [(429, {"error": {"message": "Please retry in 1h2m3.5s."}})]
+    with pytest.raises(QuotaExhausted):
+        ask(model)
+    assert model.requests == 1
 
 
 def test_tool_calls_keep_the_extra_fields_gemini_needs_back(server, model):

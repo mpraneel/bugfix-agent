@@ -23,6 +23,8 @@ class Workspace:
         full = (self.root / path).resolve()
         if not full.is_relative_to(self.root):
             raise ValueError(f"{path} is outside the project")
+        if full == self.root:
+            raise ValueError("path must name a file, not the project folder")
         return full
 
     def files(self) -> list[str]:

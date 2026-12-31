@@ -15,13 +15,18 @@ from pathlib import Path
 DOCKERFILE = Path(__file__).with_name("Dockerfile")
 LABEL = "bugfix-project"
 MAX_OUTPUT = 10_000  # characters of pytest output kept, from the end
-DOCKER_FAILED = 125  # `docker run` uses this when the container never started
+GRACE = 15  # extra seconds before the container ends itself, if we are not there to stop it
+
+# Import pytest before the project's folder is on the path, so that a project file named
+# pytest.py can't take its place.
+START_PYTEST = "import sys, pytest; sys.path.insert(0, '/work'); sys.exit(pytest.main(sys.argv[1:]))"
 
 # Output goes to a size-limited tmpfs first, so a noisy test can't flood the host.
 # The report after the marker shows which tests really ran.
 SCRIPT = f"""
-marker=$1; shift
-python -m pytest -q -p no:cacheprovider --junitxml=/tmp/report.xml "$@" >/tmp/output 2>&1
+marker=$1; limit=$2; shift 2
+timeout -s KILL "$limit" python -P -c "{START_PYTEST}" \\
+    -q -p no:cacheprovider --junitxml=/tmp/report.xml "$@" >/tmp/output 2>&1
 code=$?
 tail -c {MAX_OUTPUT} /tmp/output
 printf '%s' "$marker"
@@ -51,27 +56,28 @@ def run_pytest(project: Path, target: str | None = None, timeout: float = 60) ->
     name = f"bugfix-{uuid.uuid4().hex}"
     marker = f"\n--- {uuid.uuid4().hex} ---\n"
     command = [
-        "docker", "run", "--rm", "--name", name, "--label", f"{LABEL}={project}",
+        "docker", "run", "--name", name, "--label", f"{LABEL}={project}",
         "--network", "none",
         "--user", f"{os.getuid() or 65534}:{os.getgid() or 65534}",
         "--memory", "512m", "--memory-swap", "512m", "--cpus", "1", "--pids-limit", "128",
-        "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+        "--log-driver", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
         "--read-only", "--tmpfs", "/tmp:size=64m",
         "--env", "HOME=/tmp", "--env", "PYTHONDONTWRITEBYTECODE=1",
+        "--env", "PYTEST_DISABLE_PLUGIN_AUTOLOAD=1",
         "--mount", f"type=bind,source={project},target=/work,readonly",
-        image, "sh", "-c", SCRIPT, "sh", marker, *([target] if target else []),
+        image, "sh", "-c", SCRIPT, "sh", marker, f"{timeout + GRACE:g}",
+        *([target] if target else []),
     ]  # fmt: skip
     try:
         done = _docker(command, timeout=timeout)
+        output, finished, report = done.stdout.partition(marker)
+        if not finished and not _ran_out_of_memory(name):
+            raise SandboxError(f"The sandbox stopped unexpectedly: {done.stderr.strip()}")
     except subprocess.TimeoutExpired:
         return TestResult(False, f"Tests timed out after {timeout:g} seconds.", timed_out=True)
     finally:
-        # A no-op unless we are leaving early: `docker run --rm` cleans up after itself.
         _docker(["docker", "rm", "--force", name])
 
-    output, found, report = done.stdout.partition(marker)
-    if not found and done.returncode == DOCKER_FAILED:
-        raise SandboxError(f"Docker could not start the sandbox: {done.stderr.strip()}")
     return _read_result(done.returncode, output.strip(), report)
 
 
@@ -86,6 +92,11 @@ def _read_result(exit_code: int, output: str, report: str) -> TestResult:
     failed = counts.get("failures", 0) + counts.get("errors", 0)
     passed = exit_code == 0 and really_passed > 0 and failed == 0
     return TestResult(passed, output or f"No output (exit code {exit_code}).", skipped=skipped)
+
+
+def _ran_out_of_memory(name: str) -> bool:
+    state = _docker(["docker", "inspect", "--format", "{{.State.OOMKilled}}", name])
+    return state.stdout.strip() == "true"
 
 
 @cache

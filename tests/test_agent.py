@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from bugfix.agent import Reply, ToolCall, run_agent
+from bugfix.agent import Reply, RequestRejected, ToolCall, run_agent
 from bugfix.fake import FakeModel, replay_fix, say, use
 from bugfix.sandbox import TestResult
 from bugfix.tools import Tools
@@ -70,3 +70,23 @@ def test_tools_are_offered_and_arguments_are_passed_on(tools):
         "path": "app.py"
     }
     assert result.messages[3]["content"] == "buggy\n"
+
+
+class RejectsAfter(FakeModel):
+    """Like an API that refuses the conversation once it has gone on for a while."""
+
+    def complete(self, messages, tools):
+        try:
+            return super().complete(messages, tools)
+        except StopIteration:
+            raise RequestRejected("context too long") from None
+
+
+def test_a_conversation_the_api_rejects_ends_the_run(tools):
+    result = run_agent(RejectsAfter([use("list_files")]), tools, "1 failed")
+    assert (result.stop_reason, result.steps, result.requests) == ("request_rejected", 1, 2)
+
+
+def test_a_rejected_first_request_is_not_the_agents_fault(tools):
+    with pytest.raises(RequestRejected):
+        run_agent(RejectsAfter([]), tools, "1 failed")

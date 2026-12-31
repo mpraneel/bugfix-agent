@@ -67,6 +67,9 @@ def test_editing_tests_is_refused(tools, root, path):
         ("read_file", '{"path": "a\\u0000b"}'),
         ("read_file", '{"path": "app.py", "extra": 1}'),
         ("delete_file", "{}"),
+        ("edit_file", '{"path": ".", "old_text": "", "new_text": "x"}'),
+        ("edit_file", '{"path": "", "old_text": "", "new_text": "x"}'),
+        ("read_file", "[" * 200_000),
     ],
 )
 def test_bad_calls_return_an_error_the_model_can_read(tools, name, arguments):
@@ -102,3 +105,22 @@ def test_every_schema_names_a_working_tool(tools):
 def test_errors_do_not_reveal_where_the_workspace_is(tools, root):
     for path in ["missing.py", "tests", "../x"]:
         assert str(root.resolve()) not in call(tools, "read_file", path=path)
+
+
+def test_an_empty_file_can_be_filled(tools, root):
+    (root / "empty.py").write_text("")
+    call(tools, "edit_file", path="empty.py", old_text="", new_text="x = 1\n")
+    assert (root / "empty.py").read_text() == "x = 1\n"
+
+
+def test_text_that_cannot_be_saved_leaves_the_file_alone(tools, root):
+    result = call(tools, "edit_file", path="app.py", old_text="a = 1", new_text="\ud800")
+    assert result.startswith("Error")
+    assert (root / "app.py").read_text() == "a = 1\nb = 1\n"
+
+
+def test_windows_line_endings_are_kept(tools, root):
+    (root / "win.py").write_bytes(b"a = 1\r\nb = 2\r\n")
+    assert call(tools, "read_file", path="win.py") == "a = 1\nb = 2\n"
+    call(tools, "edit_file", path="win.py", old_text="a = 1\nb", new_text="a = 3\nc")
+    assert (root / "win.py").read_bytes() == b"a = 3\r\nc = 2\r\n"

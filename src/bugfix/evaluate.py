@@ -1,6 +1,7 @@
 """Run the agent over the eval set, saving every run so an eval can be resumed.
 
     results/<name>/manifest.json   the setup; runs from another setup are refused
+    results/<name>/planned.json    every run ever asked for, so gaps always show
     results/<name>/runs/01-1.json  raw data for bug 01, run 1
     results/<name>/report.md       the summary
 """
@@ -14,7 +15,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from bugfix.agent import Model
+from bugfix.agent import Model, RequestRejected
 from bugfix.bugs import Bug, Run, load_bugs
 from bugfix.model import ModelError
 from bugfix.report import render_report
@@ -50,12 +51,13 @@ def evaluate(
     manifest: dict[str, Any],
     run: Run,
     log: Callable[[str], None] = lambda line: None,
-) -> str:
-    """Do every run that isn't finished yet, and return the report.
+) -> int:
+    """Do every run that isn't finished yet. Return how many are still missing.
 
     The report is written even when the eval is cut short by the quota or Ctrl-C.
     """
     _open_results(out, manifest)
+    _add_to_plan(out, [[bug.id, number] for bug in bugs for number in range(1, runs + 1)])
     try:
         for number in range(1, runs + 1):
             for bug in bugs:
@@ -66,15 +68,17 @@ def evaluate(
                     continue
                 record = {"bug": bug.id, "run": number, "date": date.today().isoformat()}
                 record |= {"commit": _commit(), "errors": earlier.get("errors", [])}
+                model = make_model(bug)
                 try:
-                    record |= _run_once(bug, make_model(bug), manifest["max_steps"], run)
-                except (ModelError, SandboxError) as error:
-                    record |= {"outcome": "error", "errors": [*record["errors"], str(error)]}
+                    record |= _run_once(bug, model, manifest["max_steps"], run)
+                except (ModelError, RequestRejected, SandboxError) as error:
+                    record |= {"outcome": "error", "requests": model.requests}
+                    record |= {"errors": [*record["errors"], str(error)]}
                 _write(file, record)
                 log(f"bug {bug.id}, run {number}: {record['outcome']}")
     finally:
-        report = _report(out, manifest, bugs, runs)
-    return report
+        missing = _write_report(out, manifest, load_bugs(bugs[0].path.parent))
+    return missing
 
 
 def _run_once(bug: Bug, model: Model, max_steps: int, run: Run) -> dict[str, Any]:
@@ -110,18 +114,21 @@ def _open_results(out: Path, manifest: dict[str, Any]) -> None:
         )
 
 
-def _report(out: Path, manifest: dict[str, Any], bugs: list[Bug], runs: int) -> str:
-    """Cover everything on disk, not just this call, so no result is ever hidden."""
+def _add_to_plan(out: Path, runs: list[list]) -> None:
+    file = out / "planned.json"
+    planned = json.loads(file.read_text()) if file.is_file() else []
+    _write(file, sorted(planned + [run for run in runs if run not in planned]))
+
+
+def _write_report(out: Path, manifest: dict[str, Any], bugs: list[Bug]) -> int:
+    """Cover everything ever planned, not just this call, so no gap or result is hidden."""
+    planned = {(bug, number) for bug, number in json.loads((out / "planned.json").read_text())}
     records = [_read(file) for file in sorted((out / "runs").glob("*.json"))]
-    known = {bug.id: bug for bug in [*load_bugs(bugs[0].path.parent), *bugs]}
-    ids = sorted({bug.id for bug in bugs} | {record["bug"] for record in records})
-    finished = [record for record in records if record["outcome"] in FINISHED]
-    wanted = {(bug.id, number) for bug in bugs for number in range(1, runs + 1)}
-    wanted |= {(record["bug"], record["run"]) for record in records}
-    done = {(record["bug"], record["run"]) for record in finished}
-    text = render_report(manifest, [known[i] for i in ids], records, len(wanted - done))
-    (out / "report.md").write_text(text)
-    return text
+    done = {(r["bug"], r["run"]) for r in records if r["outcome"] in FINISHED}
+    missing = len(planned - done)
+    shown = [bug for bug in bugs if bug.id in {bug_id for bug_id, _ in planned}]
+    (out / "report.md").write_text(render_report(manifest, shown, records, missing))
+    return missing
 
 
 def _run_file(out: Path, bug_id: str, number: int) -> Path:
@@ -132,7 +139,7 @@ def _read(file: Path) -> dict[str, Any]:
     return json.loads(file.read_text()) if file.is_file() else {}
 
 
-def _write(file: Path, data: dict[str, Any]) -> None:
+def _write(file: Path, data: Any) -> None:
     """Write to a temporary name first, so a crash can't leave half a file."""
     temporary = file.with_suffix(".tmp")
     temporary.write_text(json.dumps(data, indent=2) + "\n")

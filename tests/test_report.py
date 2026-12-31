@@ -53,3 +53,9 @@ def test_fake_results_say_so(tmp_path):
 def test_nothing_finished_yet(tmp_path):
     text = render_report(MANIFEST, [bug("01", tmp_path)], [], missing=1)
     assert "not run" in text and "Solved 0 of 0" in text
+
+
+def test_rejected_conversations_are_pointed_out(tmp_path):
+    records = [record("01", 1, "unsolved", stop_reason="request_rejected")]
+    text = render_report(MANIFEST, [bug("01", tmp_path)], records, missing=0)
+    assert "1 run ended because the API rejected the conversation" in text
