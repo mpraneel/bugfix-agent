@@ -4,7 +4,10 @@ version = "0.1.0"
 description = "A from-scratch coding agent that fixes failing tests in a sandbox, with an eval harness"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "openai>=3.77.0",
+    "python-dotenv>=1.2.5",
+]
 
 [project.scripts]
 bugfix = "bugfix.cli:main"
