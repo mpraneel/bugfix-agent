@@ -1,0 +1,2 @@
+title = "One client's settings leak into the next"
+hard = true

@@ -1,0 +1,7 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+  "max_steps": 20,
+  "fake": false,
+  "eval_set": "21112cae3e111ea6"
+}

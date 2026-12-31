@@ -120,21 +120,21 @@ Each ends with one command that shows it working.
 
 v1 is done when all of these are true:
 
-- [ ] `uv run pytest` passes without an API key, using a fake model.
-- [ ] `uv run bugfix check --all` shows that, for all 10 bugs, the buggy version fails
+- [x] `uv run pytest` passes without an API key, using a fake model.
+- [x] `uv run bugfix check --all` shows that, for all 10 bugs, the buggy version fails
       both its visible and held-out tests, and the known fix passes all of them.
-- [ ] Tests prove that the sandbox has no network, and that the time and memory limits
+- [x] Tests prove that the sandbox has no network, and that the time and memory limits
       stop a runaway process.
-- [ ] A test proves that an agent that edits the tests is not scored as solved.
-- [ ] A test proves that a fix passing only the visible tests is not scored as solved.
-- [ ] A test proves that the agent's workspace and messages contain no held-out tests.
-- [ ] A test proves that a run stops at its step limit.
-- [ ] Tests prove that calls are paced, that a 429 is retried, and that an eval stopped by
+- [x] A test proves that an agent that edits the tests is not scored as solved.
+- [x] A test proves that a fix passing only the visible tests is not scored as solved.
+- [x] A test proves that the agent's workspace and messages contain no held-out tests.
+- [x] A test proves that a run stops at its step limit.
+- [x] Tests prove that calls are paced, that a 429 is retried, and that an eval stopped by
       the quota resumes without repeating finished runs.
-- [ ] A test proves that base URL, model and key can all be changed by settings alone.
-- [ ] `uv run bugfix eval --fake` completes all 10 bugs.
-- [ ] `uv run bugfix eval` completes all 10 bugs with the real model and writes the report.
-- [ ] The README shows that report, and explains how to reproduce it from a fresh clone.
+- [x] A test proves that base URL, model and key can all be changed by settings alone.
+- [x] `uv run bugfix eval --fake` completes all 10 bugs.
+- [x] `uv run bugfix eval` completes all 10 bugs with the real model and writes the report.
+- [x] The README shows that report, and explains how to reproduce it from a fresh clone.
 
 There is deliberately no target solve rate. The result is reported whatever it is.
 
@@ -155,3 +155,5 @@ There is deliberately no target solve rate. The result is reported whatever it i
 - 10 handwritten bugs is a small set. The solve rate shows that this agent works on
   these bugs, not how it compares with other agents.
 - One run per bug can't separate skill from luck. Use `--runs` for a steadier number.
+- Agent-written code runs in the same process as pytest, so code that deliberately forges
+  test results can't be fully ruled out. Every diff is saved, so results can be audited.
