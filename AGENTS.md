@@ -9,7 +9,7 @@
 ## Code rules
 
 - Python 3.13. Manage dependencies with `uv add`.
-- Keep modules small and readable: this is a portfolio project.
+- Keep modules small and readable.
 - No agent frameworks. The agent loop is handwritten.
 - Write the failing test first, then the code.
 - Never weaken a test to make it pass.

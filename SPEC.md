@@ -4,9 +4,6 @@ A coding agent, written from scratch, that fixes failing Python tests inside a
 sandbox, plus an eval harness that measures how often it succeeds and how many requests
 and tokens it uses. Building and running it costs $0.
 
-**Purpose:** portfolio. The reader is an engineer or hiring manager with about five
-minutes. When goals conflict, readable code and credible results win over features.
-
 ## Input and output
 
 **`bugfix fix <project>`**
@@ -93,8 +90,8 @@ default is a cautious guess, to be adjusted to the account's real limit.
 | Tests | `pytest` |
 
 **Why:** the bugs are Python, so one language covers the agent, the harness and the
-eval set. We use no agent framework or tool runner, because the loop is the thing being
-shown. Gemini's free tier makes the project cost $0, and its OpenAI-compatible endpoint
+eval set. We use no agent framework or tool runner, because the loop is the core
+of the project. Gemini's free tier makes the project cost $0, and its OpenAI-compatible endpoint
 means DeepSeek or another provider needs only new settings. The tradeoffs: a weaker model
 than the paid options, daily quotas, and Google may use free-tier prompts to improve its
 products. That is fine here, because the code sent is public.
@@ -143,11 +140,11 @@ There is deliberately no target solve rate. The result is reported whatever it i
 | Cut | Why |
 |---|---|
 | SWE-bench | Heavy setup and costly runs. The best v2 upgrade, because its scores are comparable with other agents. |
-| Languages other than Python | Each needs its own test runner and image, without showing a new skill. |
+| Languages other than Python | Each needs its own test runner and image. |
 | Projects with third-party dependencies | Needs an image per project. |
 | Testing other model providers | Switching is supported by settings, but only Gemini is tested. |
 | Dollar costs | The free tier costs nothing, so requests and tokens are reported instead. |
-| Web UI, opening GitHub PRs | Polish that distracts from the agent and the eval. |
+| Web UI, opening GitHub PRs | Not needed for the agent or the eval. |
 | Multi-agent, planning, memory | Not justified until the eval shows the simple loop failing. |
 
 ## Known limits
