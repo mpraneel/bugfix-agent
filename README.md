@@ -3,7 +3,7 @@
 A coding agent, built from scratch, that fixes failing Python tests inside a Docker sandbox,
 plus an eval harness that measures how often it really succeeds.
 
-There is no agent framework: the loop is about 60 lines in
+There is no agent framework: the loop is under 50 lines in
 [`agent.py`](src/bugfix/agent.py). It runs on a free API tier, so it costs nothing to try.
 
 ## Results
